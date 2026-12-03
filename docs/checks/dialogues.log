@@ -1,0 +1,8 @@
+六虚构对话实测:
+  D1 lead_assess_confirmed: ok
+  D2 visit_notes_confirmed: ok
+  D3 visit_recording_confirmed: ok
+  D4 declined_no_upstream: ok
+  D5 no_permission_denied: ok
+  D6 consent_required: ok
+  通过 6/6, 负面场景 3/3

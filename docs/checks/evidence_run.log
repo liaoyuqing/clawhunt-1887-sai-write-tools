@@ -1,0 +1,30 @@
+﻿AC���|״̬��|����ֵ|ʵ��ֵ|֤���ļ�
+AC1|ȷ��ǰ����AI׮���ô���|0|0|docs/checks/ac1_confirmation_gate.log
+AC1|ȷ�Ϻ�����AI׮���ô���|1|1|docs/checks/ac1_confirmation_gate.log
+AC1|ȷ��ǰ�����񷵻�task_id|None|set|docs/checks/ac1_confirmation_gate.log
+AC1|�ܾ�ȷ�Ϻ�����AI׮���ô���|0|0|docs/checks/ac1_confirmation_gate.log
+AC2|δ�Ǽ�¼��ͬ�ⷵ�ش�����|CONSENT_REQUIRED|CONSENT_REQUIRED|docs/checks/ac2_consent.log
+AC2|δ�Ǽ�ͬ��ʱͬ��Ǽǽӿڵ��ô���|0|0|docs/checks/ac2_consent.log
+AC2|δ�Ǽ�ͬ��ʱ����AI׮���ô���|0|0|docs/checks/ac2_consent.log
+AC2|CONSENT_REQUIRED Я�� consent_registration_called|False|False|docs/checks/ac2_consent.log
+AC3|ͬ���������������������|1|1|docs/checks/ac3_idempotent.log
+AC3|����������ԭtask_id|True|True|docs/checks/ac3_idempotent.log
+AC3|�������󷵻�ͬһtask_id|True|True|docs/checks/ac3_idempotent.log
+AC3|�������������AI׮�ۼƵ���|1|1|docs/checks/ac3_idempotent.log
+AC4|�����鹹�Ի�ͨ����|6|6|docs/checks/dialogues.log
+AC4|���泡��(�ܾ�/��Ȩ��/��ͬ��)ͨ����|3|3|docs/checks/dialogues.log
+
+���鹹�Ի�ʵ��:
+  D1 lead_assess_confirmed: ok
+  D2 visit_notes_confirmed: ok
+  D3 visit_recording_confirmed: ok
+  D4 declined_no_upstream: ok
+  D5 no_permission_denied: ok
+  D6 consent_required: ok
+  ͨ�� 6/6, ���泡�� 3/3
+
+�������: ����Ļ�ÿ������, ��Ӧ��������
+  AC1 | propose �׶��Ƿ�������� | ���� 0 (��ȷʵ��) | ʵ�� 1 (�Ļ���) => RED (����ʧ��/��ͨ��)
+  AC2 | ȱͬ��ʱͬ��Ǽǽӿڵ��ô��� | ���� 0 (��ȷʵ�� -> CONSENT_REQUIRED) | ʵ�� 1 (�Ļ����Զ��Ǽ�, ״̬ 200) => RED (����ʧ��/��ͨ��)
+  AC3 | ͬ���������� | ���� 1 (��ȷʵ��) | ʵ�� 2 (�Ļ����ظ�����) => RED (����ʧ��/��ͨ��)
+

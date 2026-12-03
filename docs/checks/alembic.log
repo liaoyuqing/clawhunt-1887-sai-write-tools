@@ -1,0 +1,11 @@
+﻿python : INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+At line:1 char:179
++ ... e:///./alembic_probe.db'; python -m alembic upgrade head 2>&1 | Out-F ...
++                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO  [alembic....mpl SQLiteImpl.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_sai_write_tools, sai write tools: crm_lead, crm_visit, crm_o
+bject_editor, crm_recording_consent,
+sai_task, sai_tool_call, sai_upstream_call, sai_consent_registration_call

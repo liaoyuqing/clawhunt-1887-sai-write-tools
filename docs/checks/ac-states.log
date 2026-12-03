@@ -1,0 +1,15 @@
+AC编号|状态项|期望值|实测值|证据文件
+AC1|确认前招商AI桩调用次数|0|0|docs/checks/ac1_confirmation_gate.log
+AC1|确认后招商AI桩调用次数|1|1|docs/checks/ac1_confirmation_gate.log
+AC1|确认前无任务返回task_id|None|set|docs/checks/ac1_confirmation_gate.log
+AC1|拒绝确认后招商AI桩调用次数|0|0|docs/checks/ac1_confirmation_gate.log
+AC2|未登记录音同意返回错误码|CONSENT_REQUIRED|CONSENT_REQUIRED|docs/checks/ac2_consent.log
+AC2|未登记同意时同意登记接口调用次数|0|0|docs/checks/ac2_consent.log
+AC2|未登记同意时招商AI桩调用次数|0|0|docs/checks/ac2_consent.log
+AC2|CONSENT_REQUIRED 携带 consent_registration_called|False|False|docs/checks/ac2_consent.log
+AC3|同线索二次请求后任务总数|1|1|docs/checks/ac3_idempotent.log
+AC3|二次请求复用原task_id|True|True|docs/checks/ac3_idempotent.log
+AC3|二次请求返回同一task_id|True|True|docs/checks/ac3_idempotent.log
+AC3|二次请求后招商AI桩累计调用|1|1|docs/checks/ac3_idempotent.log
+AC4|六个虚构对话通过数|6|6|docs/checks/dialogues.log
+AC4|负面场景(拒绝/无权限/无同意)通过数|3|3|docs/checks/dialogues.log
