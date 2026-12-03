@@ -8,6 +8,10 @@ import pytest
 
 os.environ.setdefault("SAI_WRITE_USE_STUBS", "true")
 os.environ.setdefault("APP_ENV", "test")
+# Production default is signed (fail-closed). The fixture users carry unsigned
+# x-iam-* headers, so the suite opts in to trusted_gateway explicitly instead of
+# relying on a permissive default. Assertions are unchanged.
+os.environ.setdefault("IAM_MODE", "trusted_gateway")
 
 from app import db as db_module  # noqa: E402
 from app.config import Settings  # noqa: E402

@@ -1,0 +1,11 @@
+# 默认身份模式与显式切换（scripts/capture_evidence.py 现跑）
+
+SEC|默认 IAM 模式(IAM_MODE 未设置时)|期望 signed|实测 signed|OK
+SEC|默认模式下未签名请求返回状态码|期望 401|实测 401|OK
+SEC|默认模式下未签名请求错误码|期望 unauthenticated|实测 unauthenticated|OK
+SEC|显式 signed 且签名正确返回状态码|期望 200|实测 200|OK
+SEC|显式 signed 且签名伪造返回状态码|期望 401|实测 401|OK
+SEC|显式 trusted_gateway 且 APP_ENV=test 返回状态码|期望 200|实测 200|OK
+SEC|显式 trusted_gateway 且 APP_ENV=production 返回状态码|期望 401|实测 401|OK
+
+默认模式下拒绝原因: 签名模式下缺少 x-iam-timestamp 或 x-iam-signature

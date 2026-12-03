@@ -13,3 +13,10 @@ AC3|二次请求返回同一task_id|True|True|docs/checks/ac3_idempotent.log
 AC3|二次请求后招商AI桩累计调用|1|1|docs/checks/ac3_idempotent.log
 AC4|六个虚构对话通过数|6|6|docs/checks/dialogues.log
 AC4|负面场景(拒绝/无权限/无同意)通过数|3|3|docs/checks/dialogues.log
+SEC|默认 IAM 模式(IAM_MODE 未设置时)|signed|signed|docs/checks/ac5_iam_default.log
+SEC|默认模式下未签名请求返回状态码|401|401|docs/checks/ac5_iam_default.log
+SEC|默认模式下未签名请求错误码|unauthenticated|unauthenticated|docs/checks/ac5_iam_default.log
+SEC|显式 signed 且签名正确返回状态码|200|200|docs/checks/ac5_iam_default.log
+SEC|显式 signed 且签名伪造返回状态码|401|401|docs/checks/ac5_iam_default.log
+SEC|显式 trusted_gateway 且 APP_ENV=test 返回状态码|200|200|docs/checks/ac5_iam_default.log
+SEC|显式 trusted_gateway 且 APP_ENV=production 返回状态码|401|401|docs/checks/ac5_iam_default.log

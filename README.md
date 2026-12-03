@@ -129,16 +129,48 @@ GET  /api/v1/audit/counters
   * `POST {SAI_BASE_URL}/tasks/visit-minutes`（body: `visit_id`、`source`、`notes_text?`）
   * 两个接口都应返回 `task_id`；缺失则报 `upstream_unavailable`。
 * **S2-IAM**：身份来自签名或可信网关注入的 `x-iam-*` 头（用户、角色、组织、站点、
-  可管理站点）。`IAM_MODE=signed` 时校验 HMAC-SHA256 签名与时间戳。角色为
-  `org_admin` 可编辑本组织全部对象；`sales` / `manager` 需 `crm_object_editor` 显式授权，
-  且对象站点必须在可见范围内。
+  可管理站点）。角色为 `org_admin` 可编辑本组织全部对象；`sales` / `manager` 需
+  `crm_object_editor` 显式授权，且对象站点必须在可见范围内。
+
+### 身份模式：默认 `signed`（fail-closed）
+
+`IAM_MODE` 未设置时，模式**默认是 `signed`**，与 `APP_ENV` 无关。此时每个请求都必须带
+`x-iam-timestamp` 与 `x-iam-signature`（对规范身份串做的 HMAC-SHA256，密钥取自
+`IAM_SHARED_SECRET`），时间戳超过 300 秒即视为重放，缺签名 / 签名不符 / 密钥不符一律
+返回 `401 unauthenticated`，在读任何业务数据之前就拒绝。
+
+`trusted_gateway`（直接信任入站 `x-iam-*` 头，不做签名校验）**不是默认值**，必须同时满足
+两个条件才会生效：
+
+1. 显式设置 `IAM_MODE=trusted_gateway`；
+2. `APP_ENV` 属于开发环境（`dev` / `development` / `test` / `local`）。
+
+任一条件不满足——包括「显式设了 `trusted_gateway` 但跑在非开发环境」——都会在请求入口
+返回 `401 unauthenticated`，`details.required_mode=signed`。这样即使网关剥离请求头的逻辑
+被绕过或漏配，客户端也无法自报 `org_admin` 越权。
+
+`IAM_SHARED_SECRET` **只从环境变量读取**，不接受配置文件、命令行参数或代码内常量，
+仓库中不含任何密钥值：
+
+```bash
+export IAM_MODE=signed                  # 生产默认，可省略（省略即 signed）
+export IAM_SHARED_SECRET="<secret>"     # 由密钥管理系统注入，勿写入仓库
+```
+
+本地开发要临时走网关注入头时，显式切换到开发模式：
+
+```bash
+export APP_ENV=dev
+export IAM_MODE=trusted_gateway         # 显式开启，仅开发环境生效
+```
 * **S2-CRM 录音同意**：工具只读 `crm_recording_consent`。缺同意时返回 `CONSENT_REQUIRED`，
   `consent_registration_called=false`，**绝不替用户登记**。人类侧登记走
   `POST {CRM_BASE_URL}/visits/{visit_id}/recording-consent`，该调用不在工具代码路径内。
 
 ## 安全与卫生
 
-* 所有密钥仅从环境变量读取，仓库不含任何凭据；
+* 所有密钥（含 `IAM_SHARED_SECRET`）仅从环境变量读取，仓库不含任何凭据；
+* 身份默认 `signed`（fail-closed），`trusted_gateway` 必须显式设置且在开发环境才生效；
 * 示例主机一律写 `*.example.internal` 域名，不使用回环地址或裸 IP；
 * 种子数据全部虚构，不出现真实公司名或个人信息；
 * 统一软删除（`deleted_at`），业务代码不物理删除行；

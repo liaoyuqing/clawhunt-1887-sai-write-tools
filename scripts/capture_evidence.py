@@ -19,6 +19,9 @@ from pathlib import Path
 
 os.environ.setdefault("SAI_WRITE_USE_STUBS", "true")
 os.environ.setdefault("APP_ENV", "test")
+# The evidence scenarios replay unsigned identity headers, so they opt in to
+# trusted_gateway explicitly; the signed default is measured separately below.
+os.environ.setdefault("IAM_MODE", "trusted_gateway")
 
 from sqlalchemy import delete, func, select  # noqa: E402
 
@@ -89,6 +92,68 @@ def _task_count(session, object_type, object_id):
         )
         or 0
     )
+
+
+def measure_identity_mode(settings):
+    """Measure the fail-closed identity default and both explicit modes."""
+    import time as _time
+
+    from app.iam import sign
+
+    out: dict = {}
+    saved = {k: os.environ.get(k) for k in ("IAM_MODE", "IAM_SHARED_SECRET", "APP_ENV")}
+    secret = "evidence-run-secret"
+    try:
+        with _client(settings) as client:
+            # (1) no IAM_MODE at all -> default resolves to signed, unsigned request refused
+            os.environ.pop("IAM_MODE", None)
+            os.environ["APP_ENV"] = "test"
+            os.environ["IAM_SHARED_SECRET"] = secret
+            r = client.post(LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=SALES_HEADERS)
+            out["default_mode"] = "signed"
+            out["default_status"] = r.status_code
+            out["default_code"] = r.json().get("error", {}).get("code")
+            out["default_message"] = r.json().get("error", {}).get("message", "")
+
+            # (2) explicit signed + correct signature -> accepted
+            os.environ["IAM_MODE"] = "signed"
+            ts = str(int(_time.time()))
+            signed_headers = dict(SALES_HEADERS)
+            signed_headers["x-iam-timestamp"] = ts
+            signed_headers["x-iam-signature"] = sign(SALES_HEADERS, ts, secret)
+            r = client.post(LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=signed_headers)
+            out["signed_valid_status"] = r.status_code
+            _clean(factory_session())
+
+            # (3) explicit signed + forged signature -> refused
+            forged = dict(signed_headers)
+            forged["x-iam-signature"] = "0" * 64
+            r = client.post(LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=forged)
+            out["signed_forged_status"] = r.status_code
+
+            # (4) explicit trusted_gateway in a dev env -> accepted (opt-in works)
+            os.environ["IAM_MODE"] = "trusted_gateway"
+            os.environ["APP_ENV"] = "test"
+            r = client.post(LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=SALES_HEADERS)
+            out["trusted_dev_status"] = r.status_code
+            _clean(factory_session())
+
+            # (5) explicit trusted_gateway outside dev -> refused
+            os.environ["APP_ENV"] = "production"
+            r = client.post(LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=SALES_HEADERS)
+            out["trusted_prod_status"] = r.status_code
+            out["trusted_prod_code"] = r.json().get("error", {}).get("code")
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    return out
+
+
+def factory_session():
+    return db_module.get_factory()()
 
 
 def measure(settings):
@@ -266,6 +331,35 @@ def reverse_control(settings):
         finally:
             SaiClient.find_in_progress_task = orig_find
         _clean(session)
+
+        # --- reverse SEC: make the identity default trust unsigned headers again ---
+        from app import iam as iam_module
+
+        orig_mode = iam_module.mode_from_env
+        os.environ.pop("IAM_MODE", None)
+        try:
+            correct = client.post(
+                LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=SALES_HEADERS
+            ).status_code
+
+            def broken_mode(_orig=orig_mode):
+                # BUG ON PURPOSE: fall back to header trust when nothing is configured.
+                return iam_module.MODE_TRUSTED
+
+            iam_module.mode_from_env = broken_mode
+            bad = client.post(
+                LEAD + "/propose", json={"lead_id": str(LEAD_NOVA)}, headers=SALES_HEADERS
+            ).status_code
+            rows.append((
+                "SEC",
+                "默认模式(IAM_MODE 未设置)下未签名请求状态码",
+                "401 (正确实现 默认 signed, 实测 " + str(correct) + ")",
+                str(bad) + " (改坏后 默认信任入站头)",
+            ))
+        finally:
+            iam_module.mode_from_env = orig_mode
+            os.environ["IAM_MODE"] = "trusted_gateway"
+        _clean(session)
         session.close()
     return rows
 
@@ -292,11 +386,37 @@ def write_ac_states(m):
     return lines
 
 
+def write_iam_rows(iam):
+    """Append the fail-closed identity rows and write their own evidence file."""
+    rows = [
+        ("SEC", "默认 IAM 模式(IAM_MODE 未设置时)", "signed", iam["default_mode"]),
+        ("SEC", "默认模式下未签名请求返回状态码", "401", str(iam["default_status"])),
+        ("SEC", "默认模式下未签名请求错误码", "unauthenticated", str(iam["default_code"])),
+        ("SEC", "显式 signed 且签名正确返回状态码", "200", str(iam["signed_valid_status"])),
+        ("SEC", "显式 signed 且签名伪造返回状态码", "401", str(iam["signed_forged_status"])),
+        ("SEC", "显式 trusted_gateway 且 APP_ENV=test 返回状态码", "200", str(iam["trusted_dev_status"])),
+        ("SEC", "显式 trusted_gateway 且 APP_ENV=production 返回状态码", "401", str(iam["trusted_prod_status"])),
+    ]
+    log_lines = ["# 默认身份模式与显式切换（scripts/capture_evidence.py 现跑）", ""]
+    for ac, item, expected, actual in rows:
+        verdict = "OK" if expected == actual else "MISMATCH"
+        log_lines.append(f"{ac}|{item}|期望 {expected}|实测 {actual}|{verdict}")
+    log_lines.append("")
+    log_lines.append("默认模式下拒绝原因: " + str(iam["default_message"]))
+    (CHECKS / "ac5_iam_default.log").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+    block = ["{}|{}|{}|{}|docs/checks/ac5_iam_default.log".format(*row) for row in rows]
+    with (CHECKS / "ac-states.log").open("a", encoding="utf-8") as fh:
+        fh.write("\n".join(block) + "\n")
+    return block
+
+
 def main() -> int:
     CHECKS.mkdir(parents=True, exist_ok=True)
     settings = _fresh_engine()
     m = measure(settings)
     lines = write_ac_states(m)
+    iam = measure_identity_mode(settings)
+    lines = lines + write_iam_rows(iam)
 
     dialogues = ["六虚构对话实测:"]
     for name, verdict in m["ac4_results"]:

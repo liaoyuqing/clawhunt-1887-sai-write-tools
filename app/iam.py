@@ -2,12 +2,17 @@
 
 Two modes, chosen by IAM_MODE:
 
-* trusted_gateway (default, local development): the gateway strips inbound
-  x-iam-* headers and injects its own.
-* signed: every request must also carry x-iam-timestamp and x-iam-signature,
-  an HMAC-SHA256 over the canonical identity string keyed with
-  IAM_SHARED_SECRET. A forged or replayed header set is refused with 401
-  before any data is read.
+* signed (default): every request must also carry x-iam-timestamp and
+  x-iam-signature, an HMAC-SHA256 over the canonical identity string keyed
+  with IAM_SHARED_SECRET. A forged or replayed header set is refused with 401
+  before any data is read. This is the only mode that is reachable without
+  configuration, so a deployment that forgets to configure identity fails
+  closed instead of trusting whatever headers arrive.
+* trusted_gateway (opt-in, local development only): the gateway strips inbound
+  x-iam-* headers and injects its own. It is never a default: the process must
+  set IAM_MODE=trusted_gateway explicitly *and* run with a development
+  APP_ENV (dev / development / test / local). Any other combination is
+  refused with 401 before a request touches business data.
 
 The S2-IAM ticket replaces both with a verified JWT; Identity and the scope
 helpers stay unchanged, so only identity_from_headers is rewritten.
@@ -120,22 +125,27 @@ def app_env() -> str:
 
 
 def mode_from_env() -> str:
-    """Resolve the identity mode, refusing the unsafe combination outright.
+    """Resolve the identity mode. Fail closed: signed unless explicitly opted out.
 
-    Trusted-gateway mode is a development convenience: it trusts whatever
-    x-iam-* headers arrive. Outside a development environment that is an
-    authentication bypass, so the process fails closed instead of starting up
-    with a header-trusting listener.
+    Signed is the default at every APP_ENV. Trusted-gateway mode trusts whatever
+    x-iam-* headers arrive, so one misconfigured or bypassed gateway would let a
+    client self-report org_admin. It therefore needs two independent opt-ins:
+    IAM_MODE=trusted_gateway set explicitly, and a development APP_ENV. Anything
+    else is refused with 401 before business data is read.
     """
     mode = (os.environ.get("IAM_MODE") or "").strip().lower()
     if not mode:
-        mode = MODE_TRUSTED if app_env() in DEV_ENVS else MODE_SIGNED
-    if mode == MODE_TRUSTED and app_env() not in DEV_ENVS:
-        raise Unauthenticated(
-            "非开发环境不接受未签名的身份头，请设置 IAM_MODE=signed 并提供 IAM_SHARED_SECRET",
-            details={"app_env": app_env(), "required_mode": MODE_SIGNED},
-        )
-    return mode
+        return MODE_SIGNED
+    if mode == MODE_SIGNED:
+        return MODE_SIGNED
+    if mode == MODE_TRUSTED:
+        if app_env() not in DEV_ENVS:
+            raise Unauthenticated(
+                "非开发环境不接受未签名的身份头，请设置 IAM_MODE=signed 并提供 IAM_SHARED_SECRET",
+                details={"app_env": app_env(), "required_mode": MODE_SIGNED},
+            )
+        return MODE_TRUSTED
+    raise Unauthenticated(f"未知 IAM_MODE {mode}", details={"allowed": [MODE_SIGNED, MODE_TRUSTED]})
 
 
 def identity_from_headers(headers: Mapping[str, str]) -> Identity:
@@ -147,8 +157,7 @@ def identity_from_headers(headers: Mapping[str, str]) -> Identity:
         if not secret:
             raise Unauthenticated("签名模式已启用但未配置 IAM_SHARED_SECRET", details={"mode": mode})
         verify_signature(lowered, secret)
-    elif mode != MODE_TRUSTED:
-        raise Unauthenticated(f"未知 IAM_MODE {mode}", details={"allowed": [MODE_TRUSTED, MODE_SIGNED]})
+    # mode_from_env already rejected everything that is not signed or trusted.
 
     user_id = _uuid_header(lowered, H_USER)
     org_id = _uuid_header(lowered, H_ORG)
